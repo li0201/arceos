@@ -1,4 +1,5 @@
 /target
+/.build/
 /.vscode
 .DS_Store
 *.asm
