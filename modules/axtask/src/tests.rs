@@ -7,6 +7,11 @@ static INIT: Once = Once::new();
 static SERIAL: Mutex<()> = Mutex::new(());
 
 #[test]
+fn test_empty_affinity() {
+    assert!(!axtask::set_current_affinity(axtask::AxCpuMask::new()));
+}
+
+#[test]
 fn test_sched_fifo() {
     let _lock = SERIAL.lock();
     INIT.call_once(axtask::init_scheduler);
