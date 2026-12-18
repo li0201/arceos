@@ -170,8 +170,15 @@ pub(crate) fn select_run_queue<G: BaseGuard>(task: &AxTaskRef) -> AxRunQueueRef<
     }
     #[cfg(feature = "smp")]
     {
-        // When SMP is enabled, select the run queue based on the task's CPU affinity and load balance.
-        let index = select_run_queue_index(task.cpumask());
+        let mask = task.cpumask();
+        let preferred = if task.prefer_last_cpu && task.state() == TaskState::Blocked {
+            Some(task.cpu_id() as usize)
+        } else {
+            None
+        };
+        let index = preferred
+            .filter(|&cpu| cpu < axhal::cpu_num() && mask.get(cpu))
+            .unwrap_or_else(|| select_run_queue_index(mask));
         AxRunQueueRef {
             inner: get_run_queue(index),
             state: irq_state,
@@ -539,6 +546,8 @@ impl AxRunQueue {
         );
         #[cfg(feature = "preempt")]
         next_task.set_preempt_pending(false);
+        #[cfg(feature = "smp")]
+        next_task.set_cpu_id(self.cpu_id as u32);
         next_task.set_state(TaskState::Running);
         if prev_task.ptr_eq(&next_task) {
             return;

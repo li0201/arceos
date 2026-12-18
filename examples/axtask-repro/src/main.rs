@@ -7,6 +7,9 @@ use core::sync::atomic::{AtomicBool, Ordering};
 
 static ALL_TASKS_ENQUEUED: AtomicBool = AtomicBool::new(false);
 
+#[cfg(feature = "bench")]
+mod bench;
+
 #[unsafe(no_mangle)]
 fn main() {
     let cpu_count = axhal::cpu_num();
@@ -48,6 +51,8 @@ fn main() {
 
     test_affinity();
     println!("[repro] PASS");
+    #[cfg(feature = "bench")]
+    bench::run();
 }
 
 fn test_affinity() {
@@ -55,7 +60,7 @@ fn test_affinity() {
     use axtask::{AxCpuMask, WaitQueue};
 
     static WAIT: WaitQueue = WaitQueue::new();
-    let task = axtask::TaskInner::new(
+    let mut task = axtask::TaskInner::new(
         || {
             assert_eq!(this_cpu_id(), 0);
             assert!(!axtask::set_current_affinity(AxCpuMask::new()));
@@ -71,7 +76,8 @@ fn test_affinity() {
         "affinity".into(),
         axconfig::TASK_STACK_SIZE,
     );
-    task.set_cpumask(AxCpuMask::one_shot(0));
+    task.set_prefer_last_cpu(true);
+    task.set_cpumask(axtask::AxCpuMask::one_shot(0));
     let task = axtask::spawn_task(task);
     while WAIT.is_empty() {
         axtask::yield_now();

@@ -13,13 +13,14 @@
 | `spawn` / `spawn_raw` | 创建任务并提交。前者使用默认名称和栈大小，后者允许调用者指定两者。 |
 | `TaskInner::new` / `spawn_task` | 分开创建和提交任务，便于在首次入队前设置 CPU 掩码。 |
 | `TaskInner::set_cpumask` | 直接保存掩码，在下次选核时生效。已入队的任务留在原队列。 |
+| `TaskInner::set_prefer_last_cpu(true)` | 提交前开启软亲和性，默认关闭。SMP 下等待队列或定时器唤醒任务时，优先选择上次运行核。若该核已不可用或被掩码排除，则按掩码轮转选核。 |
 | `set_current_affinity` | 更新当前任务的掩码。空掩码返回 `false`，原掩码保留。SMP 下，新掩码排除当前 CPU 时触发迁移，任务恢复执行后返回 `true`。 |
 | `WaitQueue::notify_one(resched)` | 队列为空时返回 `false`，取出一个任务并尝试唤醒时返回 `true`。`resched` 对重调度的影响见下文。 |
 | `join` | 等待任务退出并取得退出码。 |
 
 SMP 下，调用者应确保掩码至少包含一个实际启用的 CPU。通过 `set_cpumask` 写入空掩码会在下次选核时触发断言。非空掩码若只包含未启用的 CPU，轮转选核会持续遍历候选，无法返回。
 
-提交任务的接口返回 `AxTaskRef`，即调度器任务对象的 `Arc` 引用。`TaskInner` 保存任务状态和亲和性掩码 `cpumask`。掩码容量由 `MAX_CPU_NUM` 决定，新任务默认允许在实际启用的全部 CPU 上运行。`cpu_id` 字段初始为 `0`，首次入队和迁移入队都不会更新它。观察任务的实际执行核时，应在任务体中调用 `this_cpu_id()`。
+提交任务的接口返回 `AxTaskRef`，即调度器任务对象的 `Arc` 引用。`TaskInner` 保存任务状态和亲和性掩码 `cpumask`。掩码容量由 `MAX_CPU_NUM` 决定，新任务默认允许在实际启用的全部 CPU 上运行。SMP 下，`switch_to` 在任务开始运行时记录 CPU 编号，供阻塞后选核使用。观察任务的实际执行核时，应在任务体中调用 `this_cpu_id()`。
 
 每个 CPU 初始化自己的 `RUN_QUEUE`，并在 `RUN_QUEUES` 中按 CPU 编号登记该队列。每个 `AxRunQueue` 保存 CPU 编号和受自旋锁保护的本核调度器。参见 [任务结构](../modules/axtask/src/task.rs) 和 [运行队列](../modules/axtask/src/run_queue.rs)。
 

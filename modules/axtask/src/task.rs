@@ -47,6 +47,7 @@ pub struct TaskInner {
 
     /// CPU affinity mask.
     cpumask: SpinNoIrq<AxCpuMask>,
+    pub(crate) prefer_last_cpu: bool,
 
     /// Mark whether the task is in the wait queue.
     in_wait_queue: AtomicBool,
@@ -219,6 +220,12 @@ impl TaskInner {
     pub fn set_cpumask(&self, cpumask: AxCpuMask) {
         *self.cpumask.lock() = cpumask
     }
+
+    /// Prefer the last execution CPU on wakeup if the current mask allows it.
+    /// Configure before spawning. Disabled by default. Only affects SMP.
+    pub fn set_prefer_last_cpu(&mut self, enabled: bool) {
+        self.prefer_last_cpu = enabled;
+    }
 }
 
 // private methods
@@ -235,6 +242,7 @@ impl TaskInner {
             state: AtomicU8::new(TaskState::Ready as u8),
             // By default, the task is allowed to run on all CPUs.
             cpumask: SpinNoIrq::new(cpumask),
+            prefer_last_cpu: false,
             in_wait_queue: AtomicBool::new(false),
             #[cfg(feature = "irq")]
             timer_ticket_id: AtomicU64::new(0),
